@@ -113,11 +113,11 @@ pub fn parse_from_file(path: &str) -> Result<Object, ObjectError> {
             .map_err(ObjectError::Decode)?;
         decoded_data
     };
-    parse_object(&data)
+    unpack_into_object(&data)
 }
 
-fn parse_object(data: &[u8]) -> Result<Object, ObjectError> {
-    let unchecked = parser::parse_object(data).map_err(ObjectError::InvalidFormat)?;
+fn unpack_into_object(data: &[u8]) -> Result<Object, ObjectError> {
+    let unchecked = parser::unpack_into_object(data).map_err(ObjectError::InvalidFormat)?;
     let object_type = ObjectType::from_str(unchecked.header.object_type)?;
     if unchecked.content.len() != unchecked.header.content_len {
         return Err(ObjectError::ContentLengthMismatch {
@@ -136,9 +136,9 @@ mod test {
     use super::*;
 
     #[test]
-    fn test_parse_object_valid() {
+    fn test_unpack_into_object_valid() {
         let data = b"blob 11\0hello world";
-        let object = parse_object(data).unwrap();
+        let object = unpack_into_object(data).unwrap();
         match object.object_type {
             ObjectType::Blob => {}
             _ => panic!("Expected Blob type"),
@@ -147,23 +147,23 @@ mod test {
     }
 
     #[test]
-    fn test_parse_object_invalid_format() {
+    fn test_unpack_into_object_invalid_format() {
         let data = b"invalid_format";
-        let err = parse_object(data).unwrap_err();
+        let err = unpack_into_object(data).unwrap_err();
         assert!(matches!(err, ObjectError::InvalidFormat(_)));
     }
 
     #[test]
-    fn test_parse_object_invalid_type() {
+    fn test_unpack_into_object_invalid_type() {
         let data = b"unknown 5\0hello";
-        let err = parse_object(data).unwrap_err();
+        let err = unpack_into_object(data).unwrap_err();
         assert!(matches!(err, ObjectError::InvalidHeaderType(_)));
     }
 
     #[test]
-    fn test_parse_object_content_length_mismatch() {
+    fn test_unpack_into_object_content_length_mismatch() {
         let data = b"blob 10\0hello";
-        let err = parse_object(data).unwrap_err();
+        let err = unpack_into_object(data).unwrap_err();
         match err {
             ObjectError::ContentLengthMismatch { expected, actual } => {
                 assert_eq!(expected, 10);

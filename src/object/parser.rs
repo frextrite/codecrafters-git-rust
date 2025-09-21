@@ -26,7 +26,7 @@ pub fn pack_object(object: UncheckedObject) -> Vec<u8> {
     packed
 }
 
-pub fn parse_object(data: &[u8]) -> Result<UncheckedObject<'_>, ObjectParseError> {
+pub fn unpack_into_object(data: &[u8]) -> Result<UncheckedObject<'_>, ObjectParseError> {
     let null_pos = data
         .iter()
         .position(|&b| b == 0)
@@ -64,36 +64,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_parse_object_valid() {
+    fn test_unpack_into_object_valid() {
         let data = b"blob 11\0hello world";
-        let object = parse_object(data).unwrap();
+        let object = unpack_into_object(data).unwrap();
         assert_eq!(object.header.object_type, "blob");
         assert_eq!(object.header.content_len, 11);
         assert_eq!(object.content, b"hello world");
     }
 
     #[test]
-    fn test_parse_object_empty_content() {
+    fn test_unpack_into_object_empty_content() {
         let data = b"blob 0\0";
-        let object = parse_object(data).unwrap();
+        let object = unpack_into_object(data).unwrap();
         assert_eq!(object.header.object_type, "blob");
         assert_eq!(object.header.content_len, 0);
         assert_eq!(object.content, b"");
     }
 
     #[test]
-    fn test_parse_object_invalid_content_len() {
+    fn test_unpack_into_object_invalid_content_len() {
         let data = b"blob 5\0hello world";
-        let object = parse_object(data).unwrap();
+        let object = unpack_into_object(data).unwrap();
         assert_eq!(object.header.object_type, "blob");
         assert_eq!(object.header.content_len, 5);
         assert_eq!(object.content, b"hello world");
     }
 
     #[test]
-    fn test_parse_object_invalid_format() {
+    fn test_unpack_into_object_invalid_format() {
         let data = b"invalid_header_without_null_byte";
-        let err = parse_object(data).unwrap_err();
+        let err = unpack_into_object(data).unwrap_err();
         assert!(matches!(err, ObjectParseError::InvalidFormat(_)));
     }
 
@@ -161,7 +161,7 @@ mod tests {
         };
         let unchecked_object = UncheckedObject { header, content };
         let packed = pack_object(unchecked_object);
-        let unpacked = parse_object(&packed).unwrap();
+        let unpacked = unpack_into_object(&packed).unwrap();
         assert_eq!(unpacked.header.object_type, "blob");
         assert_eq!(unpacked.header.content_len, content.len());
         assert_eq!(unpacked.content, content);
