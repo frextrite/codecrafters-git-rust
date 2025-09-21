@@ -2,9 +2,13 @@ use std::{io::Read, str::FromStr};
 
 use flate2::read::ZlibDecoder;
 
-use crate::object::parser::ObjectParseError;
+use crate::object::{
+    parser::{ObjectParseError, UncheckedHeader, UncheckedObject},
+    writer::{ObjectWriteError, ObjectWriter},
+};
 
 mod parser;
+mod writer;
 
 #[derive(Debug)]
 pub enum ObjectError {
@@ -13,6 +17,7 @@ pub enum ObjectError {
     InvalidHeaderType(String),
     InvalidFormat(ObjectParseError),
     ContentLengthMismatch { expected: usize, actual: usize },
+    WriteError(ObjectWriteError),
 }
 
 impl std::error::Error for ObjectError {}
@@ -29,6 +34,7 @@ impl std::fmt::Display for ObjectError {
                 "Content length mismatch: expected {}, got {}",
                 expected, actual
             ),
+            ObjectError::WriteError(err) => write!(f, "Write error: {:?}", err),
         }
     }
 }
@@ -40,7 +46,7 @@ pub enum ObjectType {
     Commit,
 }
 
-impl FromStr for ObjectType {
+impl std::str::FromStr for ObjectType {
     type Err = crate::object::ObjectError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
@@ -54,10 +60,47 @@ impl FromStr for ObjectType {
     }
 }
 
+impl ObjectType {
+    pub fn as_str(&self) -> &str {
+        match self {
+            ObjectType::Blob => "blob",
+            ObjectType::Tree => "tree",
+            ObjectType::Commit => "commit",
+        }
+    }
+}
+
+pub struct ObjectHash(pub [u8; 20]);
+
 #[derive(Debug)]
 pub struct Object {
     pub object_type: ObjectType,
     pub content: Vec<u8>,
+}
+
+impl Object {
+    pub fn new(object_type: ObjectType, content: Vec<u8>) -> Self {
+        Self {
+            object_type,
+            content,
+        }
+    }
+
+    pub fn store(&self) -> Result<ObjectHash, ObjectError> {
+        let writer = ObjectWriter::new(self);
+        let hash = writer.write_to_disk().map_err(ObjectError::WriteError)?;
+        Ok(hash)
+    }
+
+    fn as_unchecked(&self) -> UncheckedObject<'_> {
+        UncheckedObject {
+            header: UncheckedHeader {
+                object_type: self.object_type.as_str(),
+                content_len: self.content.len(),
+            },
+            content: &self.content,
+        }
+    }
 }
 
 pub fn parse_from_file(path: &str) -> Result<Object, ObjectError> {

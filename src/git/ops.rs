@@ -25,4 +25,13 @@ impl GitOps for Git {
         print!("{}", content_str);
         Ok(())
     }
+
+    fn hash_object(&self, file_path: &str) -> GitOpsResult {
+        let data = fs::read(file_path)?;
+        let object = object::Object::new(object::ObjectType::Blob, data);
+        let hash = object.store()?;
+        let hash_hex: String = hash.0.iter().map(|b| format!("{:02x}", b)).collect();
+        println!("{}", hash_hex);
+        Ok(())
+    }
 }

@@ -3,16 +3,27 @@ pub enum ObjectParseError {
     InvalidFormat(String),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub struct UncheckedHeader<'a> {
     pub object_type: &'a str,
     pub content_len: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub struct UncheckedObject<'a> {
     pub header: UncheckedHeader<'a>,
     pub content: &'a [u8],
+}
+
+pub fn pack_object(object: UncheckedObject) -> Vec<u8> {
+    let header = format!(
+        "{} {}\0",
+        object.header.object_type, object.header.content_len
+    );
+    let mut packed = Vec::with_capacity(header.len() + object.content.len());
+    packed.extend_from_slice(header.as_bytes());
+    packed.extend_from_slice(object.content);
+    packed
 }
 
 pub fn parse_object(data: &[u8]) -> Result<UncheckedObject<'_>, ObjectParseError> {
@@ -113,5 +124,46 @@ mod tests {
         let header_str = "tree 42 extra_data";
         let err = parse_header(header_str).unwrap_err();
         assert!(matches!(err, ObjectParseError::InvalidFormat(_)));
+    }
+
+    #[test]
+    fn test_pack_object() {
+        let content = b"sphinx of black quartz, judge my vow";
+        let header = UncheckedHeader {
+            object_type: "blob",
+            content_len: content.len(),
+        };
+        let unchecked_object = UncheckedObject { header, content };
+        let packed = pack_object(unchecked_object);
+        let expected = b"blob 36\0sphinx of black quartz, judge my vow";
+        assert_eq!(packed, expected);
+    }
+
+    #[test]
+    fn test_pack_object_empty_content() {
+        let content = b"";
+        let header = UncheckedHeader {
+            object_type: "blob",
+            content_len: content.len(),
+        };
+        let unchecked_object = UncheckedObject { header, content };
+        let packed = pack_object(unchecked_object);
+        let expected = b"blob 0\0";
+        assert_eq!(packed, expected);
+    }
+
+    #[test]
+    fn test_pack_unpack_object() {
+        let content = b"sphinx of black quartz, judge my vow";
+        let header = UncheckedHeader {
+            object_type: "blob",
+            content_len: content.len(),
+        };
+        let unchecked_object = UncheckedObject { header, content };
+        let packed = pack_object(unchecked_object);
+        let unpacked = parse_object(&packed).unwrap();
+        assert_eq!(unpacked.header.object_type, "blob");
+        assert_eq!(unpacked.header.content_len, content.len());
+        assert_eq!(unpacked.content, content);
     }
 }

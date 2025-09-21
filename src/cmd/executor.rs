@@ -47,8 +47,11 @@ impl CmdLineExecutor {
             Command::Init => {
                 self.git.init()?;
             }
-            crate::cmd::args_parser::Command::CatFile { sha } => {
+            Command::CatFile { sha } => {
                 self.git.cat_file(&sha)?;
+            }
+            Command::HashObject { file_path } => {
+                self.git.hash_object(&file_path)?;
             }
         }
         Ok(())
